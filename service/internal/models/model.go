@@ -40,6 +40,12 @@ type Invoice struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type Payment struct {
+	Price           uint64 `json:"price"`
+	InvoiceDeadline string `json:"invoice_deadline"`
+	CreatedAt       string `json:"created_at"`
+}
+
 type Tariff struct {
 	ID             uint64 `json:"id"`
 	Name           string `json:"name"`

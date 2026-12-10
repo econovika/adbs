@@ -9,7 +9,7 @@ import (
 func (d *Domain) GetMeterReadings(ctx context.Context, realtyID uint64, fromDate, toDate string) ([]models.MeterReading, error) {
 	query := `
 		SELECT reading_date, user_id, tariff_id, gauge_id, day_kw, night_kw
-		FROM fact_meter_readings FINAL
+		FROM fact_meter_readings_dist FINAL
 		WHERE realty_id = ? AND reading_date >= ? AND reading_date <= ?
 		ORDER BY reading_date ASC`
 	rows, err := d.db.QueryContext(ctx, query, realtyID, fromDate, toDate)

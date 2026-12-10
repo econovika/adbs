@@ -1,24 +1,209 @@
 version: '3.8'
 
 services:
-  clickhouse:
-    image: clickhouse/clickhouse-server:26.7
-    container_name: clickhouse
+  energosbyt_keeper1:
+    image: clickhouse/clickhouse-keeper:26.7
+    container_name: energosbyt_keeper1
     restart: always
-    ports:
-      - "${CLICKHOUSE_HTTP_PORT:-8123}:8123"
-      - "${CLICKHOUSE_PORT:-9000}:9000"
-    environment:
-      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-energosbyt}
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    mem_limit: 512m
     volumes:
-      - ./volume:/var/lib/clickhouse
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
-      interval: 3s
-      timeout: 2s
-      retries: 10
+      - ./deploy/keeper/keeper_node1.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - ./volume/keeper1:/var/lib/clickhouse/coordination
+
+  energosbyt_keeper2:
+    image: clickhouse/clickhouse-keeper:26.7
+    container_name: energosbyt_keeper2
+    restart: always
+    mem_limit: 512m
+    volumes:
+      - ./deploy/keeper/keeper_node2.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - ./volume/keeper2:/var/lib/clickhouse/coordination
+
+  energosbyt_keeper3:
+    image: clickhouse/clickhouse-keeper:26.7
+    container_name: energosbyt_keeper3
+    restart: always
+    mem_limit: 512m
+    volumes:
+      - ./deploy/keeper/keeper_node3.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+      - ./volume/keeper3:/var/lib/clickhouse/coordination
+
+  energosbyt_ch1:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch1
+    restart: always
+    mem_limit: 1536m
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch1/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch1:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_ch2:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch2
+    restart: always
+    mem_limit: 1536m
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch2/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch2:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_ch3:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch3
+    restart: always
+    mem_limit: 1536m
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch3/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch3:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_ch4:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch4
+    restart: always
+    mem_limit: 1536m
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch4/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch4:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_ch5:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch5
+    restart: always
+    mem_limit: 1536m
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch5/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch5:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_ch6:
+    image: clickhouse/clickhouse-server:26.7
+    container_name: energosbyt_ch6
+    restart: always
+    mem_limit: 1536m
+    volumes:
+      - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
+      - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
+      - ./deploy/clickhouse/node_ch6/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+      - ./volume/ch6:/var/lib/clickhouse
+    depends_on:
+      - energosbyt_keeper1
+      - energosbyt_keeper2
+      - energosbyt_keeper3
+
+  energosbyt_kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: energosbyt_kafka
+    restart: always
+    mem_limit: 1024m
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://energosbyt_kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@energosbyt_kafka:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LOG_DIRS: '/var/lib/kafka/data'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      CLUSTER_ID: '4L622nShTUiBenDuAqqRrA'
+    volumes:
+      - ./volume/kafka:/var/lib/kafka/data
+
+  energosbyt_kafka_ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: energosbyt_kafka_ui
+    restart: always
+    mem_limit: 512m
+    ports:
+      - "8085:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: energosbyt
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: energosbyt_kafka:29092
+    depends_on:
+      - energosbyt_kafka
+
+  energosbyt_kafka_exporter:
+    image: danielqsj/kafka-exporter:v1.7.0
+    container_name: energosbyt_kafka_exporter
+    restart: always
+    mem_limit: 256m
+    ports:
+      - "9308:9308"
+    command:
+      - "--kafka.server=energosbyt_kafka:29092"
+    depends_on:
+      - energosbyt_kafka
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: always
+    mem_limit: 512m
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./volume/prometheus:/prometheus
+    depends_on:
+      - energosbyt_ch1
+      - energosbyt_kafka_exporter
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: always
+    mem_limit: 512m
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_PLUGINS_PREINSTALL: "grafana-clickhouse-datasource"
+      GF_INSTALL_PLUGINS: "grafana-clickhouse-datasource"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./volume/grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - energosbyt_ch1
 
   app:
     build:
@@ -26,16 +211,16 @@ services:
       dockerfile: Dockerfile
     container_name: energosbyt_app
     restart: always
+    mem_limit: 512m
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:
       APP_PORT: 8080
-      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_HOST: energosbyt_ch1
       CLICKHOUSE_PORT: 9000
       CLICKHOUSE_HTTP_PORT: 8123
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
       CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-energosbyt}
     depends_on:
-      clickhouse:
-        condition: service_healthy
+      - energosbyt_ch1

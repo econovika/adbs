@@ -17,7 +17,6 @@ type GeneratorRepository interface {
 	GenerateTariffs(path string) error
 	GenerateUsers(path string) error
 	GenerateGaugeBindings(path string) error
-	GenerateMeterReadings(path string) error
 	GenerateInvoices(path string) error
 }
 
@@ -212,72 +211,6 @@ func (r *CSVDataRepository) GenerateGaugeBindings(filename string) error {
 	return nil
 }
 
-func (r *CSVDataRepository) GenerateMeterReadings(filename string) error {
-	file, err := os.Create(filename)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	w := csv.NewWriter(file)
-	defer w.Flush()
-
-	startDate := time.Date(2023, 11, 1, 0, 0, 0, 0, time.UTC)
-	endDate := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
-
-	replacementGaugeMap := make(map[int]int)
-	for i := 1; i <= 200; i++ {
-		replacementGaugeMap[i] = 1000 + i
-	}
-
-	for curr := startDate; !curr.After(endDate); curr = curr.AddDate(0, 0, 1) {
-		dateStr := curr.Format("2006-01-02")
-		createdStr := curr.Format("2006-01-02") + " 08:00:00"
-
-		for realtyID := 1; realtyID <= 1000; realtyID++ {
-			userID := realtyID
-			tariffID := 1
-			gaugeID := realtyID
-			if realtyID <= 200 && curr.After(time.Date(2024, 11, 1, 0, 0, 0, 0, time.UTC)) {
-				gaugeID = replacementGaugeMap[realtyID]
-			}
-
-			dayKw := 1000 + r.rng.Intn(500)
-			nightKw := 200 + r.rng.Intn(100)
-
-			if err := w.Write([]string{
-				strconv.Itoa(realtyID),
-				strconv.Itoa(userID),
-				strconv.Itoa(tariffID),
-				strconv.Itoa(gaugeID),
-				dateStr,
-				strconv.Itoa(dayKw),
-				strconv.Itoa(nightKw),
-				createdStr,
-			}); err != nil {
-				return err
-			}
-
-			if r.rng.Float32() < 0.03 {
-				correctedCreatedStr := curr.Format("2006-01-02") + " 18:00:00"
-				if err := w.Write([]string{
-					strconv.Itoa(realtyID),
-					strconv.Itoa(userID),
-					strconv.Itoa(tariffID),
-					strconv.Itoa(gaugeID),
-					dateStr,
-					strconv.Itoa(dayKw + 5),
-					strconv.Itoa(nightKw + 2),
-					correctedCreatedStr,
-				}); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
 func (r *CSVDataRepository) GenerateInvoices(filename string) error {
 	file, err := os.Create(filename)
 	if err != nil {
@@ -290,7 +223,7 @@ func (r *CSVDataRepository) GenerateInvoices(filename string) error {
 
 	startYear, startMonth := 2023, 11
 
-	for m := range 36 {
+	for m := 0; m < 36; m++ {
 		dt := time.Date(startYear, time.Month(startMonth+m), 1, 0, 0, 0, 0, time.UTC)
 		deadlineDt := time.Date(dt.Year(), dt.Month()+1, 10, 0, 0, 0, 0, time.UTC)
 		createdDt := time.Date(dt.Year(), dt.Month()+1, 1, 10, 0, 0, 0, time.UTC)
@@ -356,7 +289,6 @@ func main() {
 		{"dim_tariffs", filepath.Join(outDir, "dim_tariffs.csv"), repo.GenerateTariffs},
 		{"dim_users", filepath.Join(outDir, "dim_users.csv"), repo.GenerateUsers},
 		{"fact_gauge_bindings", filepath.Join(outDir, "fact_gauge_bindings.csv"), repo.GenerateGaugeBindings},
-		{"fact_meter_readings", filepath.Join(outDir, "fact_meter_readings.csv"), repo.GenerateMeterReadings},
 		{"fact_invoice", filepath.Join(outDir, "fact_invoice.csv"), repo.GenerateInvoices},
 	}
 
