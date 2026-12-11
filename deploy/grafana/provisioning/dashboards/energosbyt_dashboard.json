@@ -1,8 +1,22 @@
 {
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
   "links": [],
   "liveNow": false,
@@ -12,7 +26,19 @@
       "title": "Состояние кластера",
       "type": "stat",
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        }
+      },
       "targets": [
         {
           "expr": "up{job=~\"clickhouse|keeper\"}",
@@ -26,7 +52,7 @@
       "title": "Consumer lag",
       "type": "timeseries",
       "gridPos": { "h": 6, "w": 12, "x": 12, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
           "expr": "kafka_consumergroup_lag{consumergroup=~\"clickhouse_.*\"}",
@@ -40,7 +66,7 @@
       "title": "Потребление по месяцам",
       "type": "barchart",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
-      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "ClickHouse" },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
       "targets": [
         {
           "rawSql": "SELECT toStartOfMonth(reading_date) AS month, sum(day_kw + night_kw) AS total_kw FROM energosbyt.fact_meter_readings_dist FINAL GROUP BY month ORDER BY month",
@@ -54,7 +80,7 @@
       "title": "Распределение по шардам",
       "type": "piechart",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
-      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "ClickHouse" },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
       "targets": [
         {
           "rawSql": "SELECT hostName() AS host, count() AS readings FROM cluster('energosbyt', energosbyt.fact_meter_readings) GROUP BY host ORDER BY host",
@@ -68,7 +94,7 @@
       "title": "Собираемость по месяцам",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
-      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "ClickHouse" },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
       "targets": [
         {
           "rawSql": "SELECT toStartOfMonth(deadline) AS month, sum(price) AS charged FROM energosbyt.fact_invoice_dist GROUP BY month ORDER BY month",
@@ -87,7 +113,7 @@
       "title": "Топ объектов по потреблению",
       "type": "table",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
-      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "ClickHouse" },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
       "targets": [
         {
           "rawSql": "SELECT realty_id, sum(day_kw + night_kw) AS total_kw FROM energosbyt.fact_meter_readings_dist FINAL WHERE reading_date >= '2026-10-01' GROUP BY realty_id ORDER BY total_kw DESC LIMIT 10",
@@ -97,6 +123,7 @@
       ]
     }
   ],
+  "refresh": "5s",
   "schemaVersion": 38,
   "style": "dark",
   "tags": ["energosbyt", "cluster"],
