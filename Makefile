@@ -34,10 +34,12 @@ gen:
 	fi
 	./bin/generator
 
-# Applies cluster schema (local Replicated* tables and Distributed wrappers)
+# Applies cluster schema migrations using goose
 schema:
 	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
-	curl -s -f -X POST "http://$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_HTTP_PORT:-8123}" --data-binary "@scripts/cluster_schema.sql"
+	curl -s -f -X POST "http://$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_HTTP_PORT:-8123}" --data-binary "CREATE DATABASE IF NOT EXISTS $${CLICKHOUSE_DATABASE:-energosbyt} ON CLUSTER energosbyt;" || true; \
+	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
+	goose -dir migrations clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_PORT:-9000}/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up
 
 # Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5)
 kafka-schema:
