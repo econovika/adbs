@@ -21,7 +21,7 @@ stop:
 clean:
 	docker compose down -v
 
-# Builds generator binary
+# Builds generator and streamer binaries
 build:
 	mkdir -p bin
 	go build -o bin/generator ./service/cmd/generator/main.go
@@ -41,9 +41,13 @@ schema:
 	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
 	goose -dir migrations clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_PORT:-9000}/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up
 
-# Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5)
+# Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5) via goose
 kafka-schema:
-	chmod +x ./scripts/create_kafka_schema.sh && ./scripts/create_kafka_schema.sh
+	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
+	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
+	docker compose exec -T energosbyt_ch1 clickhouse-client -n --query "$$(cat migrations/kafka/shard1/00001_kafka_shard1.sql | grep -v '^--')"; \
+	docker compose exec -T energosbyt_ch3 clickhouse-client -n --query "$$(cat migrations/kafka/shard2/00001_kafka_shard2.sql | grep -v '^--')"; \
+	docker compose exec -T energosbyt_ch5 clickhouse-client -n --query "$$(cat migrations/kafka/shard3/00001_kafka_shard3.sql | grep -v '^--')"
 
 # Loads CSV datasets into ClickHouse via *_dist tables
 load:
@@ -55,6 +59,9 @@ setup: schema kafka-schema gen load
 # Drops all tables in the cluster, cleans Keeper and Kafka
 teardown:
 	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
+	docker compose exec -T energosbyt_ch1 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard1; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard1; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard1; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard1;" || true; \
+	docker compose exec -T energosbyt_ch3 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard2; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard2; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard2; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard2;" || true; \
+	docker compose exec -T energosbyt_ch5 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard3; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard3; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard3; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard3;" || true; \
 	docker compose exec -T energosbyt_ch1 clickhouse-client --query "DROP DATABASE IF EXISTS energosbyt ON CLUSTER energosbyt" || true; \
 	docker compose exec -T energosbyt_kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic ".*" || true; \
 	docker compose exec -T energosbyt_keeper1 rm -rf /var/lib/clickhouse/coordination/log/* /var/lib/clickhouse/coordination/snapshots/* || true; \
