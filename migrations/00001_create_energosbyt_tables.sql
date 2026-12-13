@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS fact_gauge_bindings ON CLUSTER energosbyt
 (
     gauge_id UInt64,
     realty_id UInt64,
-    installed_at DateTime,
+    created_at DateTime,
     sign Int8,
     version UInt64
 )
