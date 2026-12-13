@@ -25,7 +25,7 @@ clean:
 build:
 	mkdir -p bin
 	go build -o bin/generator ./service/cmd/generator/main.go
-	go build -o bin/streamer ./service/cmd/streamer/main.go ./service/cmd/streamer/exec.go
+	go build -o bin/streamer ./service/cmd/streamer/main.go
 
 # Generates dataset CSV files using binary
 gen:
@@ -72,7 +72,7 @@ teardown:
 # Runs streamer producer in the background
 streamer-start:
 	@if [ ! -f bin/streamer ]; then \
-		mkdir -p bin && go build -o bin/streamer ./service/cmd/streamer/main.go ./service/cmd/streamer/exec.go; \
+		mkdir -p bin && go build -o bin/streamer ./service/cmd/streamer/main.go; \
 	fi
 	nohup ./bin/streamer > streamer.log 2>&1 & echo $$! > streamer.pid
 

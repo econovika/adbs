@@ -1,17 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/twmb/franz-go/pkg/kgo"
 	"log/slog"
 	"math/rand"
 	"net"
 	"os"
 	"os/signal"
-	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -42,37 +40,6 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-// Simple batch producer using raw Kafka protocol or kafka-console-producer fallback
-func produceBatch(broker string, topic string, lines []string) error {
-	if len(lines) == 0 {
-		return nil
-	}
-	// Try using docker compose exec or netcat/kafka tool
-	var buf bytes.Buffer
-	for _, l := range lines {
-		buf.WriteString(l)
-		buf.WriteString("\n")
-	}
-
-	cmdStr := fmt.Sprintf("docker compose exec -T energosbyt_kafka kafka-console-producer --bootstrap-server localhost:9092 --topic %s", topic)
-	// If executed from outside Docker
-	parts := strings.Fields(cmdStr)
-	cmd := parts[0]
-	args := parts[1:]
-
-	execCmd := execCommand(cmd, args, buf.Bytes())
-	return execCmd
-}
-
-func execCommand(cmd string, args []string, input []byte) error {
-	// Fallback to internal pure tcp if docker compose is not accessible, or use os/exec
-	importOSExec := func() error {
-		p := execPath(cmd, args, input)
-		return p
-	}
-	return importOSExec()
-}
-
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
@@ -83,43 +50,41 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	client, err := kgo.NewClient(
+		kgo.SeedBrokers(broker),
+		kgo.AllowAutoTopicCreation(),
+		kgo.ProducerBatchCompression(kgo.NoCompression()),
+	)
+	if err != nil {
+		logger.Error("failed to create kafka client", "broker", broker, "err", err)
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	if err := client.Ping(ctx); err != nil {
+		logger.Error("failed to ping kafka broker", "broker", broker, "err", err)
+		os.Exit(1)
+	}
+
 	logger.Info("starting streamer producer", "broker", broker)
 
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	startDate := time.Date(2023, 11, 1, 0, 0, 0, 0, time.UTC)
 	endDate := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
-
 	currentDate := startDate
 
-	gaugeBuffers := make(map[int][]string)
-	paymentBuffers := make(map[int][]string)
+	var batch []*kgo.Record
 
 	flush := func() {
-		var wg sync.WaitGroup
-		for s := 1; s <= 3; s++ {
-			if len(gaugeBuffers[s]) > 0 {
-				shardNum := s
-				lines := gaugeBuffers[s]
-				gaugeBuffers[s] = nil
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					_ = produceBatch(broker, fmt.Sprintf("gauges_shard%d", shardNum), lines)
-				}()
-			}
-			if len(paymentBuffers[s]) > 0 {
-				shardNum := s
-				lines := paymentBuffers[s]
-				paymentBuffers[s] = nil
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					_ = produceBatch(broker, fmt.Sprintf("payments_shard%d", shardNum), lines)
-				}()
-			}
+		if len(batch) == 0 {
+			return
 		}
-		wg.Wait()
+		results := client.ProduceSync(ctx, batch...)
+		if err := results.FirstErr(); err != nil {
+			logger.Error("failed to produce batch", "count", len(batch), "err", err)
+		}
+		batch = batch[:0]
 	}
 
 	for !currentDate.After(endDate) {
@@ -132,18 +97,17 @@ func main() {
 		}
 
 		dateStr := currentDate.Format("2006-01-02")
-		readCreatedStr := currentDate.Format("2006-01-02") + " 08:00:00"
+		readCreatedStr := dateStr + " 08:00:00"
 
 		// Daily meter readings for all 1000 properties
 		for realtyID := uint64(1); realtyID <= 1000; realtyID++ {
 			shard := int((realtyID-1)%3 + 1)
+			topic := fmt.Sprintf("gauges_shard%d", shard)
+
 			gaugeID := realtyID
 			if realtyID <= 200 && currentDate.After(time.Date(2024, 11, 1, 0, 0, 0, 0, time.UTC)) {
 				gaugeID = 1000 + realtyID
 			}
-
-			dayKw := uint32(1000 + rng.Intn(500))
-			nightKw := uint32(200 + rng.Intn(100))
 
 			msg := MeterReadingMsg{
 				RealtyID:    realtyID,
@@ -151,75 +115,78 @@ func main() {
 				TariffID:    1,
 				GaugeID:     gaugeID,
 				ReadingDate: dateStr,
-				DayKW:       dayKw,
-				NightKW:     nightKw,
+				DayKW:       uint32(1000 + rng.Intn(500)),
+				NightKW:     uint32(200 + rng.Intn(100)),
 				CreatedAt:   readCreatedStr,
 			}
-			b, _ := json.Marshal(msg)
-			gaugeBuffers[shard] = append(gaugeBuffers[shard], string(b))
+			b, err := json.Marshal(msg)
+			if err != nil {
+				logger.Error("marshal gauge reading failed", "err", err)
+				continue
+			}
+			batch = append(batch, &kgo.Record{Topic: topic, Value: b})
 
-			// Add occasional correction
 			if rng.Float32() < 0.02 {
 				corrMsg := msg
 				corrMsg.DayKW += 5
 				corrMsg.NightKW += 2
-				corrMsg.CreatedAt = currentDate.Format("2006-01-02") + " 18:00:00"
-				cb, _ := json.Marshal(corrMsg)
-				gaugeBuffers[shard] = append(gaugeBuffers[shard], string(cb))
+				corrMsg.CreatedAt = dateStr + " 18:00:00"
+				if cb, err := json.Marshal(corrMsg); err == nil {
+					batch = append(batch, &kgo.Record{Topic: topic, Value: cb})
+				}
 			}
 		}
 
 		// Monthly payments check
 		if currentDate.Day() == 15 {
+			invoiceDeadlineStr := time.Date(currentDate.Year(), currentDate.Month(), 10, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+
 			for realtyID := uint64(1); realtyID <= 1000; realtyID++ {
 				shard := int((realtyID-1)%3 + 1)
-				invoiceDeadlineDt := time.Date(currentDate.Year(), currentDate.Month(), 10, 0, 0, 0, 0, time.UTC)
-				invoiceDeadlineStr := invoiceDeadlineDt.Format("2006-01-02")
+				topic := fmt.Sprintf("payments_shard%d", shard)
 
 				chance := rng.Float32()
 				if chance < 0.15 {
-					// Unpaid debt: no payment
 					continue
 				} else if chance < 0.35 {
-					// Partial payment (2 payments)
-					p1 := uint64(20000 + rng.Intn(10000))
-					p2 := uint64(20000 + rng.Intn(10000))
-
 					pay1 := PaymentMsg{
 						RealtyID:        realtyID,
 						UserID:          realtyID,
-						Price:           p1,
+						Price:           uint64(20000 + rng.Intn(10000)),
 						InvoiceDeadline: invoiceDeadlineStr,
-						CreatedAt:       currentDate.Format("2006-01-02") + " 10:00:00",
+						CreatedAt:       dateStr + " 10:00:00",
 					}
 					pay2 := PaymentMsg{
 						RealtyID:        realtyID,
 						UserID:          realtyID,
-						Price:           p2,
+						Price:           uint64(20000 + rng.Intn(10000)),
 						InvoiceDeadline: invoiceDeadlineStr,
-						CreatedAt:       currentDate.Format("2006-01-02") + " 16:00:00",
+						CreatedAt:       dateStr + " 16:00:00",
 					}
-					b1, _ := json.Marshal(pay1)
-					b2, _ := json.Marshal(pay2)
-					paymentBuffers[shard] = append(paymentBuffers[shard], string(b1), string(b2))
+					if b1, err := json.Marshal(pay1); err == nil {
+						batch = append(batch, &kgo.Record{Topic: topic, Value: b1})
+					}
+					if b2, err := json.Marshal(pay2); err == nil {
+						batch = append(batch, &kgo.Record{Topic: topic, Value: b2})
+					}
 				} else {
-					// Full payment
 					pay := PaymentMsg{
 						RealtyID:        realtyID,
 						UserID:          realtyID,
 						Price:           uint64(50000 + rng.Intn(25000)),
 						InvoiceDeadline: invoiceDeadlineStr,
-						CreatedAt:       currentDate.Format("2006-01-02") + " 12:00:00",
+						CreatedAt:       dateStr + " 12:00:00",
 					}
-					b, _ := json.Marshal(pay)
-					paymentBuffers[shard] = append(paymentBuffers[shard], string(b))
+					if b, err := json.Marshal(pay); err == nil {
+						batch = append(batch, &kgo.Record{Topic: topic, Value: b})
+					}
 				}
 			}
 		}
 
 		flush()
 		currentDate = currentDate.AddDate(0, 0, 1)
-		time.Sleep(50 * time.Millisecond) // Accelerated time
+		time.Sleep(50 * time.Millisecond)
 	}
 
 	logger.Info("streamer producer finished generating period")
