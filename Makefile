@@ -79,7 +79,15 @@ streamer-start:
 # Stops background streamer producer
 streamer-stop:
 	@if [ -f streamer.pid ]; then \
-		kill -TERM $$(cat streamer.pid) 2>/dev/null || true; \
+		PID=$$(cat streamer.pid); \
+		if kill -0 $$PID 2>/dev/null; then \
+			kill -TERM $$PID 2>/dev/null || true; \
+			for i in $$(seq 1 10); do \
+				kill -0 $$PID 2>/dev/null || break; \
+				sleep 0.5; \
+			done; \
+			kill -9 $$PID 2>/dev/null || true; \
+		fi; \
 		rm -f streamer.pid; \
 	fi; \
-	pkill -f bin/streamer || true
+	pkill -x streamer 2>/dev/null || true
