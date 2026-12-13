@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS dim_realty ON CLUSTER energosbyt
     id UInt64,
     address String,
     square UInt32,
-    type LowCardinality(String),
+    type String,
     number String,
     rooms UInt8,
     floor UInt8,
@@ -17,8 +17,8 @@ ORDER BY id;
 CREATE TABLE IF NOT EXISTS dim_gauges ON CLUSTER energosbyt
 (
     id UInt64,
-    model LowCardinality(String),
-    country LowCardinality(String),
+    model String,
+    country String,
     created_at DateTime
 )
 ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/dim_gauges', '{replica}')
