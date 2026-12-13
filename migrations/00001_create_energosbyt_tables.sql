@@ -17,7 +17,7 @@ ORDER BY id;
 CREATE TABLE IF NOT EXISTS dim_gauges ON CLUSTER energosbyt
 (
     id UInt64,
-    model String,
+    name String,
     country String,
     created_at DateTime
 )
