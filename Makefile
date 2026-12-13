@@ -41,13 +41,14 @@ schema:
 	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
 	goose -dir migrations clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_PORT:-9000}/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up
 
-# Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5) via goose
+# Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5)
 kafka-schema:
-	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
-	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
-	docker compose exec -T energosbyt_ch1 clickhouse-client -n --query "$$(cat migrations/kafka/shard1/00001_kafka_shard1.sql | grep -v '^--')"; \
-	docker compose exec -T energosbyt_ch3 clickhouse-client -n --query "$$(cat migrations/kafka/shard2/00001_kafka_shard2.sql | grep -v '^--')"; \
-	docker compose exec -T energosbyt_ch5 clickhouse-client -n --query "$$(cat migrations/kafka/shard3/00001_kafka_shard3.sql | grep -v '^--')"
+	@if [ -f .env.local ]; then \
+		export $$(grep -v '^#' .env.local | xargs); \
+	fi; \
+	docker compose exec -T energosbyt_ch1 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard1/00001_kafka_shard1.sql)"; \
+	docker compose exec -T energosbyt_ch3 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard2/00001_kafka_shard2.sql)"; \
+	docker compose exec -T energosbyt_ch5 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard3/00001_kafka_shard3.sql)"
 
 # Loads CSV datasets into ClickHouse via *_dist tables
 load:

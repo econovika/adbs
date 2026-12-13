@@ -1,5 +1,3 @@
-version: '3.8'
-
 x-environment: &environment
   CLICKHOUSE_USER: default
   CLICKHOUSE_PASSWORD: ""
@@ -21,10 +19,13 @@ services:
     image: clickhouse/clickhouse-keeper:26.7
     container_name: energosbyt_keeper1
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     volumes:
       - ./deploy/keeper/keeper_node1.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ./volume/keeper1:/var/lib/clickhouse-keeper
+      - keeper1_data:/var/lib/clickhouse-keeper
     ports:
       - "9181:9181"
 
@@ -32,19 +33,25 @@ services:
     image: clickhouse/clickhouse-keeper:26.7
     container_name: energosbyt_keeper2
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     volumes:
       - ./deploy/keeper/keeper_node2.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ./volume/keeper2:/var/lib/clickhouse-keeper
+      - keeper2_data:/var/lib/clickhouse-keeper
 
   energosbyt_keeper3:
     image: clickhouse/clickhouse-keeper:26.7
     container_name: energosbyt_keeper3
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     volumes:
       - ./deploy/keeper/keeper_node3.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
-      - ./volume/keeper3:/var/lib/clickhouse-keeper
+      - keeper3_data:/var/lib/clickhouse-keeper
 
   energosbyt_ch1:
     <<: *clickhouse
@@ -58,7 +65,7 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch1/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch1:/var/lib/clickhouse
+      - ch1_data:/var/lib/clickhouse
 
   energosbyt_ch2:
     <<: *clickhouse
@@ -68,7 +75,7 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch2/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch2:/var/lib/clickhouse
+      - ch2_data:/var/lib/clickhouse
 
   energosbyt_ch3:
     <<: *clickhouse
@@ -78,7 +85,7 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch3/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch3:/var/lib/clickhouse
+      - ch3_data:/var/lib/clickhouse
 
   energosbyt_ch4:
     <<: *clickhouse
@@ -88,7 +95,7 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch4/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch4:/var/lib/clickhouse
+      - ch4_data:/var/lib/clickhouse
 
   energosbyt_ch5:
     <<: *clickhouse
@@ -98,7 +105,7 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch5/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch5:/var/lib/clickhouse
+      - ch5_data:/var/lib/clickhouse
 
   energosbyt_ch6:
     <<: *clickhouse
@@ -108,13 +115,16 @@ services:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
       - ./deploy/clickhouse/node_ch6/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro
-      - ./volume/ch6:/var/lib/clickhouse
+      - ch6_data:/var/lib/clickhouse
 
   energosbyt_kafka:
     image: confluentinc/cp-kafka:7.6.1
     container_name: energosbyt_kafka
     restart: always
-    mem_limit: 1024m
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
     ports:
       - "9092:9092"
     environment:
@@ -134,13 +144,16 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
       CLUSTER_ID: '4L622nShTUiBenDuAqqRrA'
     volumes:
-      - ./volume/kafka:/var/lib/kafka/data
+      - kafka_data:/var/lib/kafka/data
 
   energosbyt_kafka_ui:
     image: provectuslabs/kafka-ui:latest
     container_name: energosbyt_kafka_ui
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "8085:8080"
     environment:
@@ -153,7 +166,10 @@ services:
     image: danielqsj/kafka-exporter:v1.7.0
     container_name: energosbyt_kafka_exporter
     restart: unless-stopped
-    mem_limit: 256m
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     ports:
       - "9308:9308"
     command:
@@ -166,12 +182,15 @@ services:
     image: prom/prometheus:latest
     container_name: prometheus
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "9090:9090"
     volumes:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./volume/prometheus:/prometheus
+      - prometheus_data:/prometheus
     depends_on:
       - energosbyt_ch1
       - energosbyt_kafka_exporter
@@ -180,7 +199,10 @@ services:
     image: grafana/grafana:latest
     container_name: grafana
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "3000:3000"
     environment:
@@ -190,7 +212,7 @@ services:
       GF_INSTALL_PLUGINS: "grafana-clickhouse-datasource"
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./volume/grafana:/var/lib/grafana
+      - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
       - energosbyt_ch1
@@ -201,7 +223,10 @@ services:
       dockerfile: Dockerfile
     container_name: energosbyt_app
     restart: always
-    mem_limit: 512m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:
@@ -214,3 +239,17 @@ services:
       CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-energosbyt}
     depends_on:
       - energosbyt_ch1
+
+volumes:
+  keeper1_data:
+  keeper2_data:
+  keeper3_data:
+  ch1_data:
+  ch2_data:
+  ch3_data:
+  ch4_data:
+  ch5_data:
+  ch6_data:
+  kafka_data:
+  prometheus_data:
+  grafana_data:
