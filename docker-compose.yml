@@ -81,6 +81,8 @@ services:
     <<: *clickhouse
     container_name: energosbyt_ch3
     hostname: energosbyt_ch3
+    ports:
+      - "9003:9000"
     volumes:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro
@@ -101,6 +103,8 @@ services:
     <<: *clickhouse
     container_name: energosbyt_ch5
     hostname: energosbyt_ch5
+    ports:
+      - "9005:9000"
     volumes:
       - ./deploy/clickhouse/config.d/prometheus.xml:/etc/clickhouse-server/config.d/prometheus.xml:ro
       - ./deploy/clickhouse/config.d/remote-servers.xml:/etc/clickhouse-server/config.d/remote-servers.xml:ro

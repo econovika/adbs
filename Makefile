@@ -37,8 +37,8 @@ gen:
 # Applies cluster schema migrations using goose
 schema:
 	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
-	curl -s -f -X POST "http://$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_HTTP_PORT:-8123}" --data-binary "CREATE DATABASE IF NOT EXISTS $${CLICKHOUSE_DATABASE:-energosbyt} ON CLUSTER energosbyt;" || true; \
-	which goose > /dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
+	curl -s -f -X POST "http://$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_HTTP_PORT:-8123}" --data-binary "CREATE DATABASE IF NOT EXISTS $${CLICKHOUSE_DATABASE:-energosbyt} ON CLUSTER energosbyt;"; \
+	command -v goose >/dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
 	goose -dir migrations clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_PORT:-9000}/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up
 
 # Applies Kafka tables and materialized views to shard heads (ch1, ch3, ch5)
@@ -46,9 +46,13 @@ kafka-schema:
 	@if [ -f .env.local ]; then \
 		export $$(grep -v '^#' .env.local | xargs); \
 	fi; \
-	docker compose exec -T energosbyt_ch1 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard1/00001_kafka_shard1.sql)"; \
-	docker compose exec -T energosbyt_ch3 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard2/00001_kafka_shard2.sql)"; \
-	docker compose exec -T energosbyt_ch5 clickhouse-client --database "$${CLICKHOUSE_DATABASE:-energosbyt}" -n --query "$$(grep -v '^--' migrations/kafka/shard3/00001_kafka_shard3.sql)"
+	command -v goose >/dev/null 2>&1 || go install github.com/pressly/goose/v3/cmd/goose@latest; \
+	for topic in gauges_shard1 gauges_shard2 gauges_shard3 payments_shard1 payments_shard2 payments_shard3; do \
+		docker compose exec -T energosbyt_kafka kafka-topics --bootstrap-server localhost:9092 --create --if-not-exists --topic $$topic --partitions 1 --replication-factor 1; \
+	done; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard1 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9000/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard2 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9003/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard3 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9005/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" up
 
 # Loads CSV datasets into ClickHouse via *_dist tables
 load:
@@ -57,17 +61,22 @@ load:
 # Complete setup: creates schemas, generates datasets and loads them into ClickHouse
 setup: schema kafka-schema gen load
 
-# Drops all tables in the cluster, cleans Keeper and Kafka
+# Drops all tables via goose down, removes DB, cleans Kafka topics and Keeper state
 teardown:
-	@if [ -f .env.local ]; then export $$(grep -v '^#' .env.local | xargs); fi; \
-	docker compose exec -T energosbyt_ch1 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard1; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard1; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard1; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard1;" || true; \
-	docker compose exec -T energosbyt_ch3 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard2; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard2; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard2; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard2;" || true; \
-	docker compose exec -T energosbyt_ch5 clickhouse-client -n --query "DROP VIEW IF EXISTS energosbyt.mv_kafka_to_payments_shard3; DROP TABLE IF EXISTS energosbyt.kafka_payments_shard3; DROP VIEW IF EXISTS energosbyt.mv_kafka_to_meter_readings_shard3; DROP TABLE IF EXISTS energosbyt.kafka_gauge_readings_shard3;" || true; \
-	docker compose exec -T energosbyt_ch1 clickhouse-client --query "DROP DATABASE IF EXISTS energosbyt ON CLUSTER energosbyt" || true; \
-	docker compose exec -T energosbyt_kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic ".*" || true; \
-	docker compose exec -T energosbyt_keeper1 rm -rf /var/lib/clickhouse/coordination/log/* /var/lib/clickhouse/coordination/snapshots/* || true; \
-	docker compose exec -T energosbyt_keeper2 rm -rf /var/lib/clickhouse/coordination/log/* /var/lib/clickhouse/coordination/snapshots/* || true; \
-	docker compose exec -T energosbyt_keeper3 rm -rf /var/lib/clickhouse/coordination/log/* /var/lib/clickhouse/coordination/snapshots/* || true
+	@if [ -f .env.local ]; then \
+		export $$(grep -v '^#' .env.local | xargs); \
+	fi; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard1 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9000/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" down || true; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard2 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9003/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" down || true; \
+	goose -table goose_db_version_kafka -dir migrations/kafka/shard3 clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@localhost:9005/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" down || true; \
+	goose -dir migrations clickhouse "clickhouse://$${CLICKHOUSE_USER:-default}:$${CLICKHOUSE_PASSWORD:-}@$${CLICKHOUSE_HOST:-localhost}:$${CLICKHOUSE_PORT:-9000}/$${CLICKHOUSE_DATABASE:-energosbyt}?dial_timeout=10s" down || true; \
+	docker compose exec -T energosbyt_ch1 clickhouse-client --query "DROP DATABASE IF EXISTS $${CLICKHOUSE_DATABASE:-energosbyt} ON CLUSTER energosbyt" || true; \
+	docker compose exec -T energosbyt_kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic "gauges_shard.*|payments_shard.*" || true; \
+	docker compose stop energosbyt_keeper1 energosbyt_keeper2 energosbyt_keeper3 || true; \
+	docker compose run --rm --no-deps --entrypoint sh energosbyt_keeper1 -c "rm -rf /var/lib/clickhouse-keeper/coordination/logs/* /var/lib/clickhouse-keeper/coordination/snapshots/*" || true; \
+	docker compose run --rm --no-deps --entrypoint sh energosbyt_keeper2 -c "rm -rf /var/lib/clickhouse-keeper/coordination/logs/* /var/lib/clickhouse-keeper/coordination/snapshots/*" || true; \
+	docker compose run --rm --no-deps --entrypoint sh energosbyt_keeper3 -c "rm -rf /var/lib/clickhouse-keeper/coordination/logs/* /var/lib/clickhouse-keeper/coordination/snapshots/*" || true; \
+	docker compose start energosbyt_keeper1 energosbyt_keeper2 energosbyt_keeper3 || true
 
 # Runs streamer producer in the background
 streamer-start:
