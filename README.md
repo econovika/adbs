@@ -188,7 +188,7 @@ curl "http://localhost:8080/realty/1/readings?date_from=2026-10-01&date_to=2026-
 ```sql
 -- 1. Физически в таблице до фонового слияния видны обе версии:
 SELECT realty_id, reading_date, day_kw, night_kw, created_at
-FROM energosbyt.fact_meter_readings_dist
+FROM energosbyt.fact_meter_readings
 WHERE realty_id = 1 AND reading_date = '2026-10-01'
 ORDER BY created_at;
 
@@ -213,13 +213,13 @@ curl -X POST http://localhost:8080/realty/1/gauges   -H "Content-Type: applicati
 ```sql
 -- 1. Сырые события (установка v=2, аннулирование v=2, новая установка v=3):
 SELECT realty_id, gauge_id, sign, version, created_at
-FROM energosbyt.fact_gauge_bindings_dist
+FROM energosbyt.fact_gauge_bindings
 WHERE realty_id = 1
 ORDER BY version, sign DESC;
 
 -- 2. Актуальное состояние после схлопывания пар (+1 / -1):
 SELECT realty_id, gauge_id, sign, version, created_at
-FROM energosbyt.fact_gauge_bindings_dist FINAL
+FROM energosbyt.fact_gauge_bindings FINAL
 WHERE realty_id = 1;
 ```
 
