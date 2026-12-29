@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -27,13 +28,25 @@ func (d *Domain) UpdateUser(ctx context.Context, id uint64, fio *string, phone *
 		newPhone = *phone
 	}
 
+	var prevUpdatedAt time.Time
+	selectQuery := `SELECT max(updated_at) FROM dim_users WHERE id = ?`
+	err = d.db.QueryRowContext(ctx, selectQuery, id).Scan(&prevUpdatedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	if !prevUpdatedAt.IsZero() && !now.After(prevUpdatedAt.UTC()) {
+		now = prevUpdatedAt.UTC().Add(time.Second)
+	}
+	updatedAtStr := now.Format("2006-01-02 15:04:05")
+
 	createdAt := u.CreatedAt
-	now := time.Now().UTC().Format("2006-01-02 15:04:05")
 	if createdAt == "" {
-		createdAt = now
+		createdAt = updatedAtStr
 	}
 
 	insertQuery := `INSERT INTO dim_users (id, fio, phone, phone_prev, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`
-	_, err = d.db.ExecContext(ctx, insertQuery, u.ID, newFIO, newPhone, newPhonePrev, createdAt, now)
+	_, err = d.db.ExecContext(ctx, insertQuery, u.ID, newFIO, newPhone, newPhonePrev, createdAt, updatedAtStr)
 	return err
 }

@@ -88,17 +88,34 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.domain.GetUser(ctx, uint64(*input.UserID))
-	if err != nil || user == nil {
+	if err != nil {
+		h.log.Error("failed to check user", "error", err)
+		handlers.JsonError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if user == nil {
 		handlers.JsonError(w, http.StatusNotFound, "Not found")
 		return
 	}
+
 	gExists, err := h.domain.GaugeExists(ctx, uint64(*input.GaugeID))
-	if err != nil || !gExists {
+	if err != nil {
+		h.log.Error("failed to check gauge", "error", err)
+		handlers.JsonError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !gExists {
 		handlers.JsonError(w, http.StatusNotFound, "Not found")
 		return
 	}
+
 	tExists, err := h.domain.TariffExists(ctx, uint64(*input.TariffID))
-	if err != nil || !tExists {
+	if err != nil {
+		h.log.Error("failed to check tariff", "error", err)
+		handlers.JsonError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !tExists {
 		handlers.JsonError(w, http.StatusNotFound, "Not found")
 		return
 	}

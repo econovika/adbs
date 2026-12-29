@@ -49,7 +49,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	gExists, err := h.domain.GaugeExists(ctx, req.GaugeID)
-	if err != nil || !gExists {
+	if err != nil {
+		h.log.Error("failed to check gauge", "error", err)
+		handlers.JsonError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !gExists {
 		handlers.JsonError(w, http.StatusNotFound, "Not found")
 		return
 	}

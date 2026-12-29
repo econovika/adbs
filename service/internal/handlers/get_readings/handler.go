@@ -53,12 +53,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		handlers.JsonError(w, http.StatusBadRequest, "invalid \"date_to\" parameter")
 		return
 	}
-	if _, err := time.Parse("2006-01-02", from); err != nil {
+	fromDate, err := time.Parse("2006-01-02", from)
+	if err != nil {
 		handlers.JsonError(w, http.StatusBadRequest, "invalid \"date_from\" parameter")
 		return
 	}
-	if _, err := time.Parse("2006-01-02", to); err != nil {
+	toDate, err := time.Parse("2006-01-02", to)
+	if err != nil {
 		handlers.JsonError(w, http.StatusBadRequest, "invalid \"date_to\" parameter")
+		return
+	}
+	if fromDate.After(toDate) {
+		handlers.JsonError(w, http.StatusBadRequest, "invalid \"date_from\" parameter")
 		return
 	}
 
