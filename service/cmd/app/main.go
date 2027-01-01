@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	domainGauge "energosbyt/service/internal/domains/gauge"
 	domainInvoices "energosbyt/service/internal/domains/invoices"
+	domainPayments "energosbyt/service/internal/domains/payments"
 	domainReadings "energosbyt/service/internal/domains/readings"
 	domainRealty "energosbyt/service/internal/domains/realty"
 	domainTariffs "energosbyt/service/internal/domains/tariffs"
 	domainUsers "energosbyt/service/internal/domains/users"
 	"energosbyt/service/internal/handlers/bind_gauge"
 	"energosbyt/service/internal/handlers/get_invoices"
+	"energosbyt/service/internal/handlers/get_payments"
 	"energosbyt/service/internal/handlers/get_readings"
 	"energosbyt/service/internal/handlers/ping"
 	"energosbyt/service/internal/handlers/post_reading"
@@ -39,7 +41,6 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	// 1. Чтение конфигурации
 	chHost := getEnv("CLICKHOUSE_HOST", "localhost")
 	chPort := getEnv("CLICKHOUSE_PORT", "9000")
 	chDB := getEnv("CLICKHOUSE_DATABASE", "energosbyt")
@@ -47,7 +48,6 @@ func run(logger *slog.Logger) error {
 	chPassword := os.Getenv("CLICKHOUSE_PASSWORD")
 	appPort := getEnv("APP_PORT", "8080")
 
-	// 2. Подключение к ClickHouse с проверкой по таймауту
 	dsn := fmt.Sprintf("clickhouse://%s:%s@%s:%s/%s?dial_timeout=10s&read_timeout=20s",
 		chUser, chPassword, chHost, chPort, chDB)
 
@@ -57,7 +57,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer db.Close()
 
-	pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	pingCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if err := db.PingContext(pingCtx); err != nil {
@@ -70,6 +70,7 @@ func run(logger *slog.Logger) error {
 	gaugeDomain := domainGauge.NewDomain(db, realtyDomain)
 	invoicesDomain := domainInvoices.NewDomain(db, realtyDomain)
 	readingsDomain := domainReadings.NewDomain(db, usersDomain, gaugeDomain, tariffsDomain, realtyDomain)
+	paymentsDomain := domainPayments.NewDomain(db, realtyDomain)
 
 	mux := http.NewServeMux()
 
@@ -81,13 +82,12 @@ func run(logger *slog.Logger) error {
 	mux.HandleFunc("GET /realty/{realty_id}", realty.New(realtyDomain, logger).ServeHTTP)
 	mux.HandleFunc("POST /realty/{realty_id}/readings", post_reading.New(readingsDomain, logger).ServeHTTP)
 	mux.HandleFunc("GET /realty/{realty_id}/readings", get_readings.New(readingsDomain, logger).ServeHTTP)
+	mux.HandleFunc("GET /realty/{realty_id}/payments", get_payments.New(paymentsDomain, logger).ServeHTTP)
 	mux.HandleFunc("GET /realty/{realty_id}/invoices", get_invoices.New(invoicesDomain, logger).ServeHTTP)
 	mux.HandleFunc("POST /realty/{realty_id}/gauges", bind_gauge.New(gaugeDomain, logger).ServeHTTP)
 
-	// Тарифы
 	mux.HandleFunc("GET /tariffs", tariffs.New(tariffsDomain, logger).ServeHTTP)
 
-	// 5. Настройка HTTP-сервера с защитными таймаутами
 	httpServer := &http.Server{
 		Addr:         ":" + appPort,
 		Handler:      mux,
@@ -96,7 +96,6 @@ func run(logger *slog.Logger) error {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// 6. Запуск сервера и плавное завершение работы (Graceful Shutdown)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
